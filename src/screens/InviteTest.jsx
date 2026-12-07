@@ -118,7 +118,8 @@ export default function InviteTest({ inviteCode, onReset }) {
   const isStorePublishingCall = isVoiceInterview && inviteVariant === 'store_publishing_call'
   const isClassesRestartCall = isVoiceInterview && inviteVariant === 'classes_restart_call'
   const isBrandingGuideCall = isVoiceInterview && inviteVariant === 'branding_guide_call'
-  const isAppFixesCall = isVoiceInterview && ['app_fixes_call', 'textbook_retest_call', 'report_retest_call'].includes(inviteVariant)
+  const isSchoolProgressCall = isVoiceInterview && inviteVariant === 'school_progress_call'
+  const isAppFixesCall = isVoiceInterview && ['app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call'].includes(inviteVariant)
   const isHostingPriorityCall = isVoiceInterview && inviteVariant === 'hosting_priority_call'
   const isReturnPublishingCall = isVoiceInterview && inviteVariant === 'return_publishing_call'
   const isExpensesLaunchCall = isVoiceInterview && inviteVariant === 'expenses_launch_call'
@@ -1222,7 +1223,7 @@ export default function InviteTest({ inviteCode, onReset }) {
                 </>
               ) : (
                 <>
-                  <div style={styles.rule}><span style={styles.ruleDot} />{(isAppFixesCall || isBrandingGuideCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin) ? 'Allow about 15 to 20 minutes, voice only' : (isStorePublishingCall || isClassesRestartCall) ? 'Allow about 10 to 15 minutes, voice only' : isSchoolTrialCall ? 'Allow about 25 to 35 minutes, voice only' : 'About 10 minutes, voice only'}</div>
+                  <div style={styles.rule}><span style={styles.ruleDot} />{isSchoolProgressCall ? 'Allow about 25 to 35 minutes, voice only' : (isAppFixesCall || isBrandingGuideCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin) ? 'Allow about 15 to 20 minutes, voice only' : (isStorePublishingCall || isClassesRestartCall) ? 'Allow about 10 to 15 minutes, voice only' : isSchoolTrialCall ? 'Allow about 25 to 35 minutes, voice only' : 'About 10 minutes, voice only'}</div>
                   {(isKioskCall || isSchoolApproachCall || isSchoolTrialCall || isStorePublishingCall || isClassesRestartCall || isBrandingGuideCall || isHostingPriorityCall || isReturnPublishingCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin || isAppFixesCall) ? (
                     <>
                       <div style={styles.rule}><span style={styles.ruleDot} />Join from a quiet place and allow your microphone</div>
@@ -1327,7 +1328,9 @@ export default function InviteTest({ inviteCode, onReset }) {
       {phase === 'interview-done' && student && (
         <ThankYou
           studentName={`${student.first_name} ${student.last_name}`.trim()}
-          customMessage={isExamCheckin
+          customMessage={isSchoolProgressCall
+            ? 'Thanks for the conversation. Write down the study and app steps you chose, and keep schoolwork first.'
+            : isExamCheckin
             ? 'Thanks for checking in. Write down the study timetable you agreed to and start with the first subject on your list.'
             : isCodeInterview
             ? "Thanks for the chat! The team will be in touch by email within a day or two with everything you need to know."
