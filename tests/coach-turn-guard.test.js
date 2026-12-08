@@ -16,7 +16,7 @@ function harness(ok = false) {
 const turn = (adapter, text) => adapter._handleParsedMessage({ serverContent: { modelTurn: { parts: [audio] }, outputTranscription: { text }, turnComplete: true } })
 
 test('detects spoken closings without treating normal tab questions as farewells', () => {
-  for (const text of ['Goodbye, Ganan.', "That’s all for today. Bye!", "Let's wrap up.", 'Thanks for your time.', 'Take care.']) assert.equal(isClosingTurn(text.replace('’', "'")), true, text)
+  for (const text of ['Goodbye, Ganan.', 'That’s all for today.', "Let's wrap up.", 'Thanks for your time.', 'Take care.']) assert.equal(isClosingTurn(text), true, text)
   for (const text of ['What does the attendance tab show?', 'How would you take care of an incorrect mark?', 'Which change did you test?']) assert.equal(isClosingTurn(text), false, text)
 })
 
@@ -59,6 +59,7 @@ test('respects an explicit request to leave rather than forcing more questions',
 
 test('does not interpret a negated exit request as permission to finish', () => {
   assert.equal(requestedEarlyExit("I don't want to stop the call."), false)
+  assert.equal(requestedEarlyExit('I don’t want to end the call.'), false)
   assert.equal(requestedEarlyExit('Can we end this call?'), true)
   assert.equal(requestedEarlyExit('I need to go to the Settings tab.'), false)
 })
