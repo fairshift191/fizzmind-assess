@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createAppWalkthrough } from '../src/assessment/app-walkthrough-call-prompt.js'
 import { APP_WALKTHROUGH_TABS } from '../src/assessment/app-walkthrough-tabs.js'
 
-const availability = { school_update: 'School is going well.', evening_availability: 'After checking with my father, around six.', personality_class_availability: 'Weekends after homework; needs confirmation.' }
+const availability = { school_update: 'School is going well.', evening_availability: 'After checking with my father, around six.', personality_class_availability: 'Weekends after homework; needs confirmation.', fellowship_update: 'India partner search explained; family interest not known.', uncle_reply: 'Pending reply stated; no newer update.', father_involvement: 'He needs to discuss the next steps with his dad.', email_reminder: 'He will ask dad and uncle to check the email when it arrives.' }
 const answer = tab => ({ tab_id: tab.id, status: 'explained', explanation: 'He explained what this tab shows and how the right person uses it.', example: 'He described a made-up record and the result the user should see.', issue: '' })
 const speech = 'This tab shows the information for my account, and I can explain one example of using it at school.'
 
@@ -41,6 +41,23 @@ test('keeps unknown availability unconfirmed and records difficulties honestly',
   assert.equal(result.ok, true)
   assert.equal(w.snapshot().entries[0].status, 'needs_help')
   assert.match(w.snapshot().schedule.confirmation_status, /Pending confirmation with Peter Sir/)
+})
+
+test('does not skip the new family follow-up or lose saved tab progress', () => {
+  const w = createAppWalkthrough()
+  assert.equal(w.recordSchedule({ ...availability, fellowship_update: '' }).ok, false)
+  assert.equal(w.snapshot().schedule, null)
+  w.recordSchedule(availability)
+  w.hearStudent(speech)
+  w.recordTab(answer(APP_WALKTHROUGH_TABS[0]))
+  const saved = w.snapshot()
+  delete saved.schedule.family_followup_complete
+  const resumed = createAppWalkthrough(saved)
+  assert.match(resumed.next().instruction, /Wildminds Fellowship/)
+  assert.equal(resumed.completionCheck(1_000_000, 1_900_000).ok, false)
+  assert.equal(resumed.snapshot().entries.length, 1)
+  resumed.recordSchedule(availability)
+  assert.equal(resumed.next().nextTab.id, APP_WALKTHROUGH_TABS[1].id)
 })
 
 test('resumes the next unfinished tab with no transcript retained', () => {

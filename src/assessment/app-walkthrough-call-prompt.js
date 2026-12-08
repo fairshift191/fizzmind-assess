@@ -14,19 +14,22 @@ export function createAppWalkthrough(saved = {}) {
   const next = () => {
     const tab = APP_WALKTHROUGH_TABS[entries.length]
     return { ok: true, reviewedTabs: entries.length, totalTabs: APP_WALKTHROUGH_TABS.length, nextTab: tab || null,
-      instruction: !schedule ? 'First ask how school is going. Explain the 8 December morning-call postponement, ask his evening availability, say you will confirm with Peter Sir and email the updated time, then separately ask suitable days and times for personality development classes. Record his answers without booking anything.'
+      instruction: !schedule ? 'First ask how school is going. Explain the 8 December morning-call postponement, ask his evening availability, say you will confirm with Peter Sir and email the updated time, then separately ask suitable days and times for personality development classes. Also discuss the Wildminds Fellowship partner search in India, the uncle’s promised but pending reply, his dad’s involvement in Tensra School and the coming email to his dad and uncle. Record actual answers without booking or promising a partnership.'
+        : !schedule.family_followup_complete ? 'Before continuing the tabs, discuss the Wildminds Fellowship partner search in India, the uncle’s pending reply, his dad’s involvement in Tensra School and the coming email to his dad and uncle. Record these with record_schedule_preferences, preserving the timing answers already given.'
         : tab ? `Continue with ${tab.role}: ${tab.label}. Ask him to open it using an authorised account and explain it in his own words. Ask one short question, listen, then ask for a concrete example. Do not skip ahead or close.`
           : 'All tabs have a discussion record. Check the minimum call time, ask his remaining questions and confirm a short recap before closing.' }
   }
   const recordSchedule = args => {
     if (!args.evening_availability?.trim() || !args.personality_class_availability?.trim()) return { ok: false, instruction: 'Ask both availability questions separately. Unknown or to check with his dad is an acceptable answer. Do not invent a time.' }
-    schedule = { school_update: args.school_update || 'Not discussed', evening_availability: args.evening_availability, personality_class_availability: args.personality_class_availability, confirmation_status: 'Pending confirmation with Peter Sir and an email with updated timing' }
+    if (![args.fellowship_update, args.uncle_reply, args.father_involvement, args.email_reminder].every(value => value?.trim())) return { ok: false, instruction: 'Before the tab walkthrough, say the Wildminds Fellowship partner-search update and the uncle’s pending reply, ask about his dad’s involvement, and remind him of the email that will go to his dad and uncle. Ask one short question at a time. Unknown answers are fine; undiscussed topics must not be marked complete.' }
+    schedule = { school_update: args.school_update || 'Not discussed', evening_availability: args.evening_availability, personality_class_availability: args.personality_class_availability, confirmation_status: 'Pending confirmation with Peter Sir and an email with updated timing', fellowship_update: args.fellowship_update, uncle_reply: args.uncle_reply, father_involvement: args.father_involvement, email_reminder: args.email_reminder, family_followup_complete: true }
     studentWords = 0
     return next()
   }
   const recordTab = args => {
     const expected = APP_WALKTHROUGH_TABS[entries.length]
     if (!schedule) return { ok: false, instruction: 'Record the school and schedule discussion before the tab walkthrough.' }
+    if (!schedule.family_followup_complete) return { ...next(), ok: false }
     if (!expected || args.tab_id !== expected.id) return { ...next(), ok: false, instruction: expected ? `Do not skip tabs. Discuss ${expected.role}: ${expected.label} first, then record ${expected.id}.` : 'Every tab is already recorded. Review the recap instead.' }
     if (!studentWords || (args.status === 'explained' && studentWords < 12)) return { ok: false, instruction: 'Wait for Ganan to explain this tab himself. Ask for a little more detail or a concrete example, then listen. Do not speak for him or invent his answer.' }
     if (!['explained', 'needs_help', 'not_visible'].includes(args.status) || (args.explanation || '').trim().length < 20) return { ok: false, instruction: 'Record his actual explanation or his specific difficulty. Do not accept just done or invent an explanation. If he cannot access this tab, record not_visible and why.' }
@@ -38,7 +41,7 @@ export function createAppWalkthrough(saved = {}) {
   const completionCheck = (startedAt, now) => {
     const time = schoolProgressTimeCheck(startedAt, now)
     if (!time.ok) return { ...time, ...next(), ok: false }
-    if (!schedule || entries.length < APP_WALKTHROUGH_TABS.length) return { ...time, ...next(), ok: false }
+    if (!schedule?.family_followup_complete || entries.length < APP_WALKTHROUGH_TABS.length) return { ...time, ...next(), ok: false }
     return { ...time, ok: true, instruction: 'All tabs have been discussed or honestly marked as needing help or unavailable. Summarise remaining issues and availability, explain timing still needs confirmation with Peter Sir and an email, ask for corrections and wait before closing.' }
   }
   return { next, recordSchedule, recordTab, completionCheck, snapshot, hearStudent }
@@ -61,7 +64,14 @@ FIRST: SCHOOL AND THE RESCHEDULED CALL
 - Say separately: I will confirm with Peter Sir and email you the updated timing. Do not claim Peter Sir has already confirmed, invent a time, identify who will attend, or book the meeting based only on Ganan's preference.
 - If the date is later than 8 December, refer to the 8 December call by its date and ask whether it took place or still needs arranging. Do not describe an old appointment as this evening.
 - Separately ask: What time suits you for personality development classes? Let him explain his school and study schedule. Ask suitable days in a separate turn. If he needs to check with his father, record that. No class is booked by this conversation.
-- Silently call record_schedule_preferences with his actual answers, then follow its next-tab instruction. The email with final timing is a follow-up owed after confirming with Peter Sir, not an email already sent.
+- Continue with the family and fellowship discussion below before calling record_schedule_preferences. The email with final timing is a follow-up owed after confirming with Peter Sir, not an email already sent.
+
+NEXT: WILDMINDS FELLOWSHIP AND FAMILY FOLLOW-UP
+- Relay the mentor-provided update in a short turn: They were looking for partners in India who are interested in organising the Wildminds Fellowship. Do not invent the organiser, terms, fees, eligibility, dates, an invitation or an agreed partnership. Ask whether his family has discussed this with him, then wait.
+- Say: I spoke with your uncle about it. He said he would get back to me, but I have not heard back yet. This is the mentor-supplied history, not a new conversation you are carrying out during this call. Do not invent why his uncle has not replied. If Ganan has a newer update, listen and record it as his report.
+- Ask directly and respectfully: Do you feel your dad is taking Tensra School seriously? Wait for his full answer. Ask separately what his dad has said or done about the next steps. Do not assume his father is uninterested, make an accusation or make Ganan responsible for the adults' business decisions. It is fine if he does not know.
+- Say: I will be sending an email to your dad and uncle. Please ask them to check it once it arrives. Ask him to pass on that reminder. Do not claim the email is already sent or received, invent an email address or promise a send time. The actual email is a follow-up to prepare separately.
+- Silently call record_schedule_preferences with the timing answers and a factual note for each of these four topics. Mark unknown responses honestly. Then begin or resume the next unfinished app tab. Do not skip the tab walkthrough after this discussion.
 
 THEN: ONE TAB AT A TIME
 - Call review_app_walkthrough to get the next tab. Use the exact role and label returned. The order is Student, Teacher, Parent, then School Admin. Use authorised accounts only; never ask for passwords or real pupils' information. On a phone some tabs are inside More. If he cannot access a role or a tab is not visible, discuss what he knows, record the limitation and do not pretend to inspect it.
@@ -75,7 +85,7 @@ THEN: ONE TAB AT A TIME
 
 CLOSE
 - Call review_app_walkthrough before any final recap or goodbye. If it returns ok:false, continue its next-tab instruction; do not pretend the walkthrough is finished. A voluntary early departure is allowed and leaves unfinished tabs saved.
-- When closing is permitted, recap his understanding, specific tabs needing help, actual bugs versus untested areas and one realistic next action. Repeat his preferred times, say they still need confirmation with Peter Sir and an updated email, ask for corrections and wait.
+- When closing is permitted, recap his understanding, specific tabs needing help, actual bugs versus untested areas and one realistic next action. Repeat his preferred times, say they still need confirmation with Peter Sir and an updated email, and remind him of the pending fellowship/family follow-up. Ask for corrections and wait.
 - Thank him, then call complete_app_walkthrough. Record claims as his reports, not verified tests. Do not promise a new appointment, launch, feature, school approval or fee. Keep studies first and Fizzmind separate from Fairshift.
 
 NAVIGATION GUIDE, NOT A SCRIPT TO READ
@@ -84,9 +94,13 @@ ${APP_WALKTHROUGH_TABS.map(t => `${t.id}: ${t.role} / ${t.label}`).join('\n')}`
 
 export const APP_WALKTHROUGH_TOOLS = [
   { name: 'review_app_walkthrough', description: 'Get the next unfinished tab and actual closing permission. Use before a recap or goodbye. This does not end the call.' },
-  { name: 'record_schedule_preferences', description: 'Record the school update and separate evening-call and personality-class availability questions. Final timing remains unconfirmed.', parameters: { type: 'OBJECT', properties: {
+  { name: 'record_schedule_preferences', description: 'Record the school and availability discussion plus the Wildminds Fellowship update, uncle’s pending reply, dad’s involvement and the coming family email. Final timing and any partnership remain unconfirmed.', parameters: { type: 'OBJECT', properties: {
     school_update: { type: 'STRING' }, evening_availability: { type: 'STRING' }, personality_class_availability: { type: 'STRING' },
-  }, required: ['school_update', 'evening_availability', 'personality_class_availability'] } },
+    fellowship_update: { type: 'STRING', description: 'Partner search in India was explained and his response. No partnership is agreed.' },
+    uncle_reply: { type: 'STRING', description: 'Uncle promised to reply but has not, per mentor; any newer update Ganan reports, or unknown.' },
+    father_involvement: { type: 'STRING', description: 'Ganan’s view and examples about his dad’s involvement. Not a verified judgement about his dad.' },
+    email_reminder: { type: 'STRING', description: 'Reminder to ask dad and uncle to check the coming email and his response. Email has not been sent by this call.' },
+  }, required: ['school_update', 'evening_availability', 'personality_class_availability', 'fellowship_update', 'uncle_reply', 'father_involvement', 'email_reminder'] } },
   { name: 'record_app_tab', description: 'Record one tab only after Ganan explains it and an example, or honestly describes his difficulty or lack of access. Tabs must be discussed in order.', parameters: { type: 'OBJECT', properties: {
     tab_id: { type: 'STRING' }, status: { type: 'STRING', enum: ['explained', 'needs_help', 'not_visible'] }, explanation: { type: 'STRING' }, example: { type: 'STRING' }, issue: { type: 'STRING' },
   }, required: ['tab_id', 'status', 'explanation', 'example', 'issue'] } },
