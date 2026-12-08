@@ -1,3 +1,5 @@
+import { isClosingTurn, requestedEarlyExit } from './coachTurnGuard.js'
+
 /**
  * GeminiLiveAdapter — Gemini Flash Live 3.1 voice adapter.
  *
@@ -166,11 +168,18 @@ export class GeminiLiveAdapter {
     this._destroyed = false
     this._language = 'en'
     this._greetingMessage = null
+    this._coachingControl = null
+    this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+    this._coachExitRequested = false
+    this._coachBlockedClosings = 0
+    this._coachRetries = 0
+    this._coachTurnOverflow = false
+    this._coachVisitorText = ''
   }
 
   // ─── Connection ───────────────────────────────────────────────────────
 
-  async connect({ apiKey, model, voiceName, systemPrompt, language, tools, greetingMessage }) {
+  async connect({ apiKey, model, voiceName, systemPrompt, language, tools, greetingMessage, coachingControl }) {
     this.apiKey = apiKey
     this._models = model ? [model] : LIVE_MODELS
     this._modelIdx = 0
@@ -180,6 +189,7 @@ export class GeminiLiveAdapter {
     this._tools = tools || []
     this._greetingMessage = greetingMessage || 'A visitor has just approached. Greet them warmly and ask how you can help.'
     this._voiceName = voiceName || 'Puck'
+    this._coachingControl = coachingControl || null
 
     if (!this.apiKey) {
       console.error('[GeminiLive] No API key, voice disabled')
@@ -256,6 +266,10 @@ export class GeminiLiveAdapter {
       if (this._tools.length > 0) {
         setupMsg.setup.tools = [{ functionDeclarations: this._tools }]
       }
+      if (this._coachingControl) {
+        setupMsg.setup.outputAudioTranscription = {}
+        setupMsg.setup.inputAudioTranscription = {}
+      }
       ws.send(JSON.stringify(setupMsg))
     }
 
@@ -279,6 +293,8 @@ export class GeminiLiveAdapter {
       this._ev(`line closed ${ev.code}`)
       if (this.ws !== ws) return // a newer ws replaced this one, ignore
       this.ws = null
+      this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+      this._coachTurnOverflow = false
 
       if (this._destroyed || this._userInitiatedClose) {
         this._onConnectionState?.({ state: 'closed' })
@@ -345,6 +361,8 @@ export class GeminiLiveAdapter {
     this._onToolCall = null
     this._onConnectionState = null
     this._onMicProblem = null
+    this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+    this._coachingControl = null
   }
 
   // ─── Greeting ─────────────────────────────────────────────────────────
@@ -395,7 +413,7 @@ export class GeminiLiveAdapter {
     this._handleParsedMessage(msg)
   }
 
-  _handleParsedMessage(msg) {
+  _handleParsedMessage(msg, checkedCoachingTurn = false) {
 
     // Setup complete
     if (msg.setupComplete) {
@@ -415,6 +433,14 @@ export class GeminiLiveAdapter {
           this.ws.send(JSON.stringify({ realtimeInput: { text: RECONNECT_CUE } }))
         }
       }
+      return
+    }
+
+    // Long discussions check a complete short turn before playing it. A tool
+    // gate alone cannot stop Nova saying goodbye before asking to complete.
+    if (this._coachingControl && msg.serverContent && !checkedCoachingTurn) {
+      this._bufferCoachingTurn(msg.serverContent)
+      if (msg.toolCall) this._handleToolCalls(msg.toolCall.functionCalls || [])
       return
     }
 
@@ -461,6 +487,66 @@ export class GeminiLiveAdapter {
     if (msg.toolCall) {
       this._handleToolCalls(msg.toolCall.functionCalls || [])
     }
+  }
+
+  _bufferCoachingTurn(content) {
+    if (content.inputTranscription?.text) {
+      this._coachingControl.onStudentText?.(content.inputTranscription.text)
+      this._coachVisitorText += ' ' + content.inputTranscription.text
+      if (requestedEarlyExit(this._coachVisitorText)) this._coachExitRequested = true
+    }
+    if (content.interrupted) {
+      this._coachTurnOverflow = false
+      this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+      this._handleParsedMessage({ serverContent: { interrupted: true } }, true)
+      return
+    }
+    if (this._coachTurnOverflow) {
+      if (content.turnComplete) this._coachTurnOverflow = false
+      return
+    }
+    for (const part of content.modelTurn?.parts || []) {
+      if (part.inlineData?.mimeType?.startsWith('audio/')) {
+        this._isSpeakingAI = true
+        this._coachTurn.audio.push(part)
+        this._coachTurn.bytes += part.inlineData.data.length
+      }
+      if (part.text) this._coachTurn.text += part.text
+    }
+    if (content.outputTranscription?.text) this._coachTurn.transcript += content.outputTranscription.text
+    if (this._coachTurn.bytes > 6_000_000) {
+      this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+      this._coachTurnOverflow = !content.turnComplete
+      this._isSpeakingAI = false
+      this._onSpeakingChange?.(false)
+      this._coachingControl.onIssue?.('Nova’s reply was too long. Please end the call and rejoin to continue.')
+      return
+    }
+    if (!content.turnComplete) return
+    const turn = this._coachTurn
+    this._coachTurn = { audio: [], text: '', transcript: '', bytes: 0 }
+    const text = turn.transcript || turn.text
+    const closing = isClosingTurn(text)
+    const permission = this._coachingControl.canClose()
+    const missingTranscript = turn.audio.length > 0 && !text.trim()
+    if (missingTranscript || (closing && !permission.ok && !this._coachExitRequested)) {
+      if (closing) this._coachBlockedClosings++
+      this._ev(closing ? 'early spoken closing blocked' : 'untranscribed coaching turn blocked')
+      this._coachRetries++
+      if (this._coachRetries <= 2 && this.ws?.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ realtimeInput: { text: '(Private coaching control, not the student. Your previous reply was not played. ' + (missingTranscript ? 'Give a short spoken reply with output transcription. ' : 'Do not say goodbye or wrap up. ') + permission.instruction + ' Ask only one short next question, then wait. Do not mention this control message.)' } }))
+      } else {
+        this._isSpeakingAI = false
+        this._onSpeakingChange?.(false)
+        this._coachingControl.onIssue?.('Nova could not continue this question. Please end the call and rejoin; walkthrough progress is saved.')
+      }
+      return
+    }
+    this._coachRetries = 0
+    this._coachVisitorText = ''
+    this._isSpeakingAI = false
+    const parts = [...turn.audio, ...(text ? [{ text }] : [])]
+    this._handleParsedMessage({ serverContent: { modelTurn: { parts }, turnComplete: true } }, true)
   }
 
   // All tools ACK immediately — no backend round-trip needed
@@ -600,6 +686,7 @@ export class GeminiLiveAdapter {
       novaTurns: this._novaTurns, nudges: this._nudges,
       closes: this._closes.slice(-5), reconnects: this._reconnectAttempt,
       timeline: this._events.slice(),
+      ...(this._coachingControl ? { coaching: { blockedSpokenClosings: this._coachBlockedClosings, earlyExitRequested: this._coachExitRequested } } : {}),
     }
   }
 

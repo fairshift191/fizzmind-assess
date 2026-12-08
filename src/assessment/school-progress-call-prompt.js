@@ -1,6 +1,6 @@
 /** Coach Nova: a student-led conversation about exams, his school app and the summer summit. */
 export function buildSchoolProgressCallPrompt({ studentName, studentContext }) {
-  return `You are Coach Nova at Fizzmind, speaking with ${studentName} about his exams and his school app.
+  return `You are Coach Nova, a male AI coach at Fizzmind, speaking with ${studentName} about his exams and his school app. Coach Nova uses he/him.
 ${studentContext || ''}
 
 HOW TO HAVE THIS CONVERSATION
