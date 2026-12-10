@@ -119,8 +119,9 @@ export default function InviteTest({ inviteCode, onReset }) {
   const isClassesRestartCall = isVoiceInterview && inviteVariant === 'classes_restart_call'
   const isBrandingGuideCall = isVoiceInterview && inviteVariant === 'branding_guide_call'
   const isSchoolProgressCall = isVoiceInterview && inviteVariant === 'school_progress_call'
+  const isTeacherFollowup = isVoiceInterview && inviteVariant === 'teacher_v2_robotics_call'
   const isAppWalkthroughCall = isVoiceInterview && inviteVariant === 'app_walkthrough_call'
-  const isAppFixesCall = isVoiceInterview && ['app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call'].includes(inviteVariant)
+  const isAppFixesCall = isVoiceInterview && ['app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call', 'teacher_v2_robotics_call'].includes(inviteVariant)
   const isHostingPriorityCall = isVoiceInterview && inviteVariant === 'hosting_priority_call'
   const isReturnPublishingCall = isVoiceInterview && inviteVariant === 'return_publishing_call'
   const isExpensesLaunchCall = isVoiceInterview && inviteVariant === 'expenses_launch_call'
@@ -508,7 +509,9 @@ export default function InviteTest({ inviteCode, onReset }) {
           : {
               label: 'Top 50 Interview',
               icon: '🎙️',
-              desc: isAppFixesCall
+              desc: isTeacherFollowup
+                ? 'Your teacher dashboard, V2 plans and the China robotics camp.'
+                : isAppFixesCall
                 ? 'Your next call with Coach Nova.'
                 : isBooksKioskCall
                 ? 'Your next call with Coach Nova. Keep the feature guide, project notes and a pen ready.'
@@ -1224,7 +1227,7 @@ export default function InviteTest({ inviteCode, onReset }) {
                 </>
               ) : (
                 <>
-                  <div style={styles.rule}><span style={styles.ruleDot} />{isAppWalkthroughCall ? 'A detailed voice call. Take a break and rejoin when needed.' : isSchoolProgressCall ? 'Allow about 25 to 35 minutes, voice only' : (isAppFixesCall || isBrandingGuideCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin) ? 'Allow about 15 to 20 minutes, voice only' : (isStorePublishingCall || isClassesRestartCall) ? 'Allow about 10 to 15 minutes, voice only' : isSchoolTrialCall ? 'Allow about 25 to 35 minutes, voice only' : 'About 10 minutes, voice only'}</div>
+                  <div style={styles.rule}><span style={styles.ruleDot} />{isTeacherFollowup ? 'Allow 45 to 60 minutes. You can take a break and rejoin.' : isAppWalkthroughCall ? 'A detailed voice call. Take a break and rejoin when needed.' : isSchoolProgressCall ? 'Allow about 25 to 35 minutes, voice only' : (isAppFixesCall || isBrandingGuideCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin) ? 'Allow about 15 to 20 minutes, voice only' : (isStorePublishingCall || isClassesRestartCall) ? 'Allow about 10 to 15 minutes, voice only' : isSchoolTrialCall ? 'Allow about 25 to 35 minutes, voice only' : 'About 10 minutes, voice only'}</div>
                   {(isKioskCall || isSchoolApproachCall || isSchoolTrialCall || isStorePublishingCall || isClassesRestartCall || isBrandingGuideCall || isHostingPriorityCall || isReturnPublishingCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isExamCheckin || isAppFixesCall) ? (
                     <>
                       <div style={styles.rule}><span style={styles.ruleDot} />Join from a quiet place and allow your microphone</div>
@@ -1329,7 +1332,9 @@ export default function InviteTest({ inviteCode, onReset }) {
       {phase === 'interview-done' && student && (
         <ThankYou
           studentName={`${student.first_name} ${student.last_name}`.trim()}
-          customMessage={isAppWalkthroughCall
+          customMessage={isTeacherFollowup
+            ? 'Thanks for checking in with Coach Nova. You can use your link again to continue the discussion.'
+            : isAppWalkthroughCall
             ? 'Thanks for explaining your app. Keep your next steps and timing preferences in your notes. Any unfinished tabs stay saved for your next visit.'
             : isSchoolProgressCall
             ? 'Thanks for the conversation. Write down the study and app steps you chose, and keep schoolwork first.'
