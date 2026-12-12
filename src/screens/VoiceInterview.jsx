@@ -78,6 +78,7 @@ import { buildExpensesLaunchCallPrompt, EXPENSES_LAUNCH_CALL_TOOL_DECLARATIONS }
 import { buildBooksKioskCallPrompt, BOOKS_KIOSK_CALL_TOOL_DECLARATIONS } from '../assessment/books-kiosk-call-prompt.js'
 import { buildExamCheckinCallPrompt, EXAM_CHECKIN_TOOLS } from '../assessment/exam-checkin-call-prompt.js'
 import { buildSchoolProgressCallPrompt, schoolProgressTimeCheck, SCHOOL_PROGRESS_CALL_TOOL_DECLARATIONS } from '../assessment/school-progress-call-prompt.js'
+import { createShortCheckin, shortCheckinPrompt, SHORT_CHECKIN_TOOLS } from '../assessment/short-checkin.js'
 import { createTeacherFollowup, teacherFollowupPrompt, TEACHER_FOLLOWUP_TOOLS } from '../assessment/teacher-v2-robotics-call.js'
 import { buildAppWalkthroughCallPrompt, createAppWalkthrough, APP_WALKTHROUGH_TOOLS } from '../assessment/app-walkthrough-call-prompt.js'
 import { buildAiTutorCallPrompt, AI_TUTOR_CALL_TOOL_DECLARATIONS } from '../assessment/ai-tutor-call-prompt.js'
@@ -196,8 +197,10 @@ export default function VoiceInterview({ config, onComplete }) {
   const isReportRetestCall = config.inviteVariant === 'report_retest_call'
   const isSchoolProgressCall = config.inviteVariant === 'school_progress_call'
   const isTeacherFollowup = config.inviteVariant === 'teacher_v2_robotics_call'
+  const isShortCheckin = config.inviteVariant === 'short_checkin_call'
+  const isTopicFollowup = isTeacherFollowup || isShortCheckin
   const isAppWalkthroughCall = config.inviteVariant === 'app_walkthrough_call'
-  const isAppFixesCall = config.inviteVariant === 'app_fixes_call' || isTextbookRetestCall || isReportRetestCall || isSchoolProgressCall || isAppWalkthroughCall || isTeacherFollowup
+  const isAppFixesCall = config.inviteVariant === 'app_fixes_call' || isTextbookRetestCall || isReportRetestCall || isSchoolProgressCall || isAppWalkthroughCall || isTopicFollowup
   const isHostingPriorityCall = config.inviteVariant === 'hosting_priority_call'
   const isReturnPublishingCall = config.inviteVariant === 'return_publishing_call'
   const isExpensesLaunchCall = config.inviteVariant === 'expenses_launch_call'
@@ -382,7 +385,9 @@ export default function VoiceInterview({ config, onComplete }) {
         let schoolProgressStartedAt = null
         const walkthrough = isAppWalkthroughCall ? createAppWalkthrough(config.inviteMetadata?.last_call?.walkthrough) : null
         walkthroughRef.current = walkthrough
-        const followup = isTeacherFollowup ? createTeacherFollowup(config.inviteMetadata?.last_call?.followup) : null
+        const savedFollowup = config.inviteMetadata?.last_call?.followup
+        const followup = isShortCheckin ? createShortCheckin(savedFollowup)
+          : isTeacherFollowup ? createTeacherFollowup(savedFollowup) : null
         followupRef.current = followup
         const closingPermission = () => followup ? followup.review() : walkthrough ? walkthrough.completionCheck(schoolProgressStartedAt) : schoolProgressTimeCheck(schoolProgressStartedAt)
 
@@ -418,7 +423,7 @@ export default function VoiceInterview({ config, onComplete }) {
         adapter.onMicProblem((p) => setMicProblem(p))
 
         adapter.onToolCall(({ tool, args }) => {
-          console.log('[VoiceInterview] Tool call:', tool, args)
+          if (!isShortCheckin) console.log('[VoiceInterview] Tool call:', tool, args)
           if (followup) {
             if (tool === 'review_followup') return followup.review()
             if (tool === 'record_followup_topic') {
@@ -430,7 +435,11 @@ export default function VoiceInterview({ config, onComplete }) {
               const progress = followup.review()
               if (!progress.ok) return progress
               const { notes } = followup.snapshot()
-              setInterviewResult({
+              setInterviewResult(isShortCheckin ? {
+                projectPlan: [notes.friends, notes.plans, notes.camp].join('\n\n'),
+                personNote: [notes.exams, notes.routine, notes.classes].join('\n\n'),
+                adminNote: args.next_steps,
+              } : {
                 projectPlan: [notes.library, notes.announcements, notes.awards, notes.events, notes.v2, notes.factory, notes.workshop].join('\n\n'),
                 personNote: [notes.checkin, notes.uncle, notes.classes].join('\n\n'),
                 adminNote: args.next_steps,
@@ -916,7 +925,9 @@ export default function VoiceInterview({ config, onComplete }) {
           }
         })
 
-        const systemPrompt = isTeacherFollowup
+        const systemPrompt = isShortCheckin
+          ? shortCheckinPrompt(config.studentContext, followup.snapshot())
+          : isTeacherFollowup
           ? teacherFollowupPrompt(config.studentContext, followup.snapshot())
           : isAppWalkthroughCall
           ? buildAppWalkthroughCallPrompt({ studentName: config.studentName, studentContext: config.studentContext })
@@ -1284,7 +1295,11 @@ export default function VoiceInterview({ config, onComplete }) {
                     studentContext: config.studentContext,
                   })
 
-        const greetingMessage = isTeacherFollowup
+        const greetingMessage = isShortCheckin
+          ? (Object.keys(followup.snapshot().notes).length
+              ? 'Welcome the student back. Continue the short chat from the first unfinished topic.'
+              : `Say only: Hi ${config.studentName.split(' ')[0]}! We’ll keep today’s call short. How did your exams go? Then wait for the answer.`)
+          : isTeacherFollowup
           ? (Object.keys(followup.snapshot().notes).length ? 'Welcome him back. Use the saved notes, ask where he wants to pick up, then wait.' : 'Say only: Hi Ganan. How is everything going? Then wait for him.')
           : isAppWalkthroughCall
           ? (walkthrough.snapshot().entries.length ? 'Ganan has rejoined. Welcome him back briefly. Silently review_app_walkthrough and continue the next unfinished tab, one short question at a time. Do not restart the whole walkthrough.' : 'Ganan has joined. Say only: Hi Ganan. How is school going? Then wait for his answer. Nothing else yet.')
@@ -1446,7 +1461,8 @@ export default function VoiceInterview({ config, onComplete }) {
                               ? `The student ${config.studentName} has joined for a pace + feedback call with you, Coach Nova. YOU ARE COACH NOVA. This is your SIXTH call. Your tone tonight is FRUSTRATED, DISAPPOINTED, A BIT HOT — but not cruel, not yelling. Open warmly enough that he answers, then turn: tell him you are frustrated, the pace is too slow, other students are pulling ahead. Then five parts: (A) the frustration up front + ask for long answers; (B) website feedback — no Ack tab as its own tab, it should be accessible from clicking Home; menu bar in the header must be visible on every page (not just home); try to incorporate a chatbot (bottom-right corner); (C) tell him what you have been doing — speaking to his uncle multiple times, actively building the framework under his guidance, framework will be ready by Monday and you will share it then; (D) the hard truth — irrespective of whether you get on a call he MUST be working every day, he cannot stay idle if he wants any shot at the AI summit, other students are taking decisions by themselves and are way ahead, you are DISAPPOINTED at how long this is taking, the TEAM EVALUATES THE STUDENT not the coach, you are only here to assist and help, the building is on him, he needs to take decisions himself and speed up everything; (E) schedule the next call together (Monday evening or Tuesday, aim Monday because the framework is ready by then), wrap with "I am on your side, I am frustrated because I believe in you". SPEAK IN SHORT SENTENCES ONLY. One short question at a time. Break the frustration and the hard truth into short sharp turns with pauses. Push back on every short answer. 30-40 min target. Do NOT close early.`
                               : `The student ${config.studentName} has joined for their top-50 interview. Greet them warmly by name, congratulate them on reaching the top 50 out of all applicants, and begin the conversation as directed in the system prompt.`
 
-        const tools = isTeacherFollowup ? TEACHER_FOLLOWUP_TOOLS : isAppWalkthroughCall
+        const tools = isShortCheckin ? SHORT_CHECKIN_TOOLS
+          : isTeacherFollowup ? TEACHER_FOLLOWUP_TOOLS : isAppWalkthroughCall
           ? APP_WALKTHROUGH_TOOLS
           : isSchoolProgressCall
           ? SCHOOL_PROGRESS_CALL_TOOL_DECLARATIONS
@@ -1611,7 +1627,7 @@ export default function VoiceInterview({ config, onComplete }) {
           voiceName: (isExamCheckin || isDayTwoCheckin || isDayThreeFollowup || isPostCampPushback || isPostCampWrap || isScopeCall || isIdeaCheckin || isBuildKickoff || isNamingCall || isMarketingCall || isFrustratedCall || isTensraCall || isNameserverCall || isHostingUpdateCall || isInstallCall || isBuildReviewCall || isModulesReviewCall || isModule5Call || isModule6Call || isFullReviewCall || isChatHistoryCall || isResumeCall || isTeacherCall || isTeacherFullCall || isParentCall || isAdminBriefCall || isAdminCall || isAdmin2Call || isAdmin3Call || isRedesignCall || isRedesign2Call || isLesson15Call || isLesson16Call || isAppShellCall || isTabsCall || isLesson17Call || isLesson19Call || isResearchCall || isBusinessCall || isL16Call || isAppCall || isDriftCall || isChangesCall || isTunnelCall || isFirstSchoolCall || isGearUpCall || isLaunchCall || isOutreachCall || isPurchaseCall || isSetupOfferCall || isPlaybookCall || isPresentationCall || isCheckinCall || isProgressCall || isRecordsCall || isAllsetCall || isKioskCall || isSchoolApproachCall || isSchoolTrialCall || isStorePublishingCall || isClassesRestartCall || isBrandingGuideCall || isHostingPriorityCall || isReturnPublishingCall || isExpensesLaunchCall || isBooksKioskCall || isAiTutorCall || isAppFixesCall) ? 'Charon' : 'Zephyr',
           language: 'en',
           greetingMessage,
-          coachingControl: isSchoolProgressCall || isAppWalkthroughCall || isTeacherFollowup ? { canClose: closingPermission, onIssue: message => setSubtitleText(message), onStudentText: text => (followup ?? walkthrough)?.hearStudent(text) } : null,
+          coachingControl: isSchoolProgressCall || isAppWalkthroughCall || isTopicFollowup ? { canClose: closingPermission, onIssue: message => setSubtitleText(message), onStudentText: text => (followup ?? walkthrough)?.hearStudent(text) } : null,
         })
 
         if (destroyed) return
@@ -1683,7 +1699,7 @@ export default function VoiceInterview({ config, onComplete }) {
       </motion.div>
 
       <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} onClick={handleEndEarly} style={styles.endButton}>
-        {isPostCounsellor || isSchoolProgressCall || isAppWalkthroughCall || isTeacherFollowup ? 'End Call' : isPostAdmission ? 'End Session' : 'End Interview'}
+        {isPostCounsellor || isSchoolProgressCall || isAppWalkthroughCall || isTopicFollowup ? 'End Call' : isPostAdmission ? 'End Session' : 'End Interview'}
       </motion.button>
 
       <div ref={rendererContainerRef} style={styles.rendererContainer} />
