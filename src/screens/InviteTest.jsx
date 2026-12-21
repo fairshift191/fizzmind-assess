@@ -120,10 +120,11 @@ export default function InviteTest({ inviteCode, onReset }) {
   const isBrandingGuideCall = isVoiceInterview && inviteVariant === 'branding_guide_call'
   const isSchoolProgressCall = isVoiceInterview && inviteVariant === 'school_progress_call'
   const isWeeklyCheckin = isVoiceInterview && inviteVariant === 'weekly_checkin_call'
-  const isShortCheckin = isWeeklyCheckin || (isVoiceInterview && inviteVariant === 'short_checkin_call')
+  const isCampFollowup = isVoiceInterview && inviteVariant === 'camp_followup_call'
+  const isShortCheckin = isWeeklyCheckin || isCampFollowup || (isVoiceInterview && inviteVariant === 'short_checkin_call')
   const isTeacherFollowup = isVoiceInterview && inviteVariant === 'teacher_v2_robotics_call'
   const isAppWalkthroughCall = isVoiceInterview && inviteVariant === 'app_walkthrough_call'
-  const isAppFixesCall = isVoiceInterview && ['short_checkin_call', 'weekly_checkin_call', 'app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call', 'teacher_v2_robotics_call'].includes(inviteVariant)
+  const isAppFixesCall = isVoiceInterview && ['short_checkin_call', 'weekly_checkin_call', 'camp_followup_call', 'app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call', 'teacher_v2_robotics_call'].includes(inviteVariant)
   const isHostingPriorityCall = isVoiceInterview && inviteVariant === 'hosting_priority_call'
   const isReturnPublishingCall = isVoiceInterview && inviteVariant === 'return_publishing_call'
   const isExpensesLaunchCall = isVoiceInterview && inviteVariant === 'expenses_launch_call'
@@ -511,7 +512,9 @@ export default function InviteTest({ inviteCode, onReset }) {
           : {
               label: 'Top 50 Interview',
               icon: '🎙️',
-              desc: isWeeklyCheckin
+              desc: isCampFollowup
+                ? 'Talk with Coach Nova about the China robotics camp and your app.'
+                : isWeeklyCheckin
                 ? 'Let’s catch up on your week. Tell Coach Nova how your app is going and walk him through it.'
                 : isShortCheckin
                 ? 'Let’s catch up on school, your app and the China robotics camp.'
