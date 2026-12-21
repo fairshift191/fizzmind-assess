@@ -119,10 +119,11 @@ export default function InviteTest({ inviteCode, onReset }) {
   const isClassesRestartCall = isVoiceInterview && inviteVariant === 'classes_restart_call'
   const isBrandingGuideCall = isVoiceInterview && inviteVariant === 'branding_guide_call'
   const isSchoolProgressCall = isVoiceInterview && inviteVariant === 'school_progress_call'
-  const isShortCheckin = isVoiceInterview && inviteVariant === 'short_checkin_call'
+  const isWeeklyCheckin = isVoiceInterview && inviteVariant === 'weekly_checkin_call'
+  const isShortCheckin = isWeeklyCheckin || (isVoiceInterview && inviteVariant === 'short_checkin_call')
   const isTeacherFollowup = isVoiceInterview && inviteVariant === 'teacher_v2_robotics_call'
   const isAppWalkthroughCall = isVoiceInterview && inviteVariant === 'app_walkthrough_call'
-  const isAppFixesCall = isVoiceInterview && ['short_checkin_call', 'app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call', 'teacher_v2_robotics_call'].includes(inviteVariant)
+  const isAppFixesCall = isVoiceInterview && ['short_checkin_call', 'weekly_checkin_call', 'app_fixes_call', 'textbook_retest_call', 'report_retest_call', 'school_progress_call', 'app_walkthrough_call', 'teacher_v2_robotics_call'].includes(inviteVariant)
   const isHostingPriorityCall = isVoiceInterview && inviteVariant === 'hosting_priority_call'
   const isReturnPublishingCall = isVoiceInterview && inviteVariant === 'return_publishing_call'
   const isExpensesLaunchCall = isVoiceInterview && inviteVariant === 'expenses_launch_call'
@@ -510,7 +511,9 @@ export default function InviteTest({ inviteCode, onReset }) {
           : {
               label: 'Top 50 Interview',
               icon: '🎙️',
-              desc: isShortCheckin
+              desc: isWeeklyCheckin
+                ? 'Let’s catch up on your week. Tell Coach Nova how your app is going and walk him through it.'
+                : isShortCheckin
                 ? 'Let’s catch up on school, your app and the China robotics camp.'
                 : isTeacherFollowup
                 ? 'Your teacher dashboard, V2 plans and the China robotics camp.'
