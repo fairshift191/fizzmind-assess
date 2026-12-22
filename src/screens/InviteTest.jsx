@@ -121,6 +121,7 @@ export default function InviteTest({ inviteCode, onReset }) {
   const isSchoolProgressCall = isVoiceInterview && inviteVariant === 'school_progress_call'
   const isWeeklyCheckin = isVoiceInterview && inviteVariant === 'weekly_checkin_call'
   const isCampFollowup = isVoiceInterview && inviteVariant === 'camp_followup_call'
+  const isCampSchoolSchedule = isCampFollowup && invite.metadata?.followup_agenda === 'school_schedule'
   const isShortCheckin = isWeeklyCheckin || isCampFollowup || (isVoiceInterview && inviteVariant === 'short_checkin_call')
   const isTeacherFollowup = isVoiceInterview && inviteVariant === 'teacher_v2_robotics_call'
   const isAppWalkthroughCall = isVoiceInterview && inviteVariant === 'app_walkthrough_call'
@@ -512,7 +513,9 @@ export default function InviteTest({ inviteCode, onReset }) {
           : {
               label: 'Top 50 Interview',
               icon: '🎙️',
-              desc: isCampFollowup
+              desc: isCampSchoolSchedule
+                ? 'A quick chat about your app, the China robotics camp, class timings and final exams.'
+                : isCampFollowup
                 ? 'Talk with Coach Nova about the China robotics camp and your app.'
                 : isWeeklyCheckin
                 ? 'Let’s catch up on your week. Tell Coach Nova how your app is going and walk him through it.'

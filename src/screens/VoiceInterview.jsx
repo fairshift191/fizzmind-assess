@@ -78,7 +78,7 @@ import { buildExpensesLaunchCallPrompt, EXPENSES_LAUNCH_CALL_TOOL_DECLARATIONS }
 import { buildBooksKioskCallPrompt, BOOKS_KIOSK_CALL_TOOL_DECLARATIONS } from '../assessment/books-kiosk-call-prompt.js'
 import { buildExamCheckinCallPrompt, EXAM_CHECKIN_TOOLS } from '../assessment/exam-checkin-call-prompt.js'
 import { buildSchoolProgressCallPrompt, schoolProgressTimeCheck, SCHOOL_PROGRESS_CALL_TOOL_DECLARATIONS } from '../assessment/school-progress-call-prompt.js'
-import { createCampFollowup, campFollowupPrompt, CAMP_FOLLOWUP_TOOLS } from '../assessment/camp-followup.js'
+import { createCampFollowup, campFollowupPrompt, CAMP_FOLLOWUP_TOOLS, CAMP_SCHOOL_SCHEDULE_TOOLS } from '../assessment/camp-followup.js'
 import { createWeeklyCheckin, weeklyCheckinPrompt, WEEKLY_CHECKIN_TOOLS } from '../assessment/weekly-checkin.js'
 import { createShortCheckin, shortCheckinPrompt, SHORT_CHECKIN_TOOLS } from '../assessment/short-checkin.js'
 import { createTeacherFollowup, teacherFollowupPrompt, TEACHER_FOLLOWUP_TOOLS } from '../assessment/teacher-v2-robotics-call.js'
@@ -201,6 +201,7 @@ export default function VoiceInterview({ config, onComplete }) {
   const isTeacherFollowup = config.inviteVariant === 'teacher_v2_robotics_call'
   const isWeeklyCheckin = config.inviteVariant === 'weekly_checkin_call'
   const isCampFollowup = config.inviteVariant === 'camp_followup_call'
+  const isCampSchoolSchedule = isCampFollowup && config.inviteMetadata?.followup_agenda === 'school_schedule'
   const isShortCheckin = isWeeklyCheckin || isCampFollowup || config.inviteVariant === 'short_checkin_call'
   const isTopicFollowup = isTeacherFollowup || isShortCheckin
   const isAppWalkthroughCall = config.inviteVariant === 'app_walkthrough_call'
@@ -390,7 +391,7 @@ export default function VoiceInterview({ config, onComplete }) {
         const walkthrough = isAppWalkthroughCall ? createAppWalkthrough(config.inviteMetadata?.last_call?.walkthrough) : null
         walkthroughRef.current = walkthrough
         const savedFollowup = config.inviteMetadata?.last_call?.followup
-        const followup = isCampFollowup ? createCampFollowup(savedFollowup)
+        const followup = isCampFollowup ? createCampFollowup(savedFollowup, isCampSchoolSchedule)
           : isWeeklyCheckin ? createWeeklyCheckin(savedFollowup)
           : isShortCheckin ? createShortCheckin(savedFollowup)
           : isTeacherFollowup ? createTeacherFollowup(savedFollowup) : null
@@ -443,7 +444,9 @@ export default function VoiceInterview({ config, onComplete }) {
               const { notes } = followup.snapshot()
               setInterviewResult(isCampFollowup ? {
                 projectPlan: notes.test_access,
-                personNote: [notes.decision, notes.camp].join('\n\n'),
+                personNote: (isCampSchoolSchedule
+                  ? [notes.decision, notes.classes, notes.exams]
+                  : [notes.decision, notes.camp]).join('\n\n'),
                 adminNote: args.next_steps,
               } : isWeeklyCheckin ? {
                 projectPlan: [notes.app, notes.friends].join('\n\n'),
@@ -1316,6 +1319,8 @@ export default function VoiceInterview({ config, onComplete }) {
         const greetingMessage = isShortCheckin
           ? (Object.keys(followup.snapshot().notes).length
               ? 'Welcome the student back. Continue the short chat from the first unfinished topic.'
+              : isCampSchoolSchedule
+              ? `Say only: Hi ${config.studentName.split(' ')[0]}. We’ll keep this call short. What’s the latest with test access in Tensra School? Then wait for the answer.`
               : isCampFollowup
               ? `Say only: Hi ${config.studentName.split(' ')[0]}, I wanted to follow up on the China robotics camp. Have you and your family had a chance to talk about going? Then wait for the answer.`
               : isWeeklyCheckin
@@ -1483,7 +1488,8 @@ export default function VoiceInterview({ config, onComplete }) {
                               ? `The student ${config.studentName} has joined for a pace + feedback call with you, Coach Nova. YOU ARE COACH NOVA. This is your SIXTH call. Your tone tonight is FRUSTRATED, DISAPPOINTED, A BIT HOT — but not cruel, not yelling. Open warmly enough that he answers, then turn: tell him you are frustrated, the pace is too slow, other students are pulling ahead. Then five parts: (A) the frustration up front + ask for long answers; (B) website feedback — no Ack tab as its own tab, it should be accessible from clicking Home; menu bar in the header must be visible on every page (not just home); try to incorporate a chatbot (bottom-right corner); (C) tell him what you have been doing — speaking to his uncle multiple times, actively building the framework under his guidance, framework will be ready by Monday and you will share it then; (D) the hard truth — irrespective of whether you get on a call he MUST be working every day, he cannot stay idle if he wants any shot at the AI summit, other students are taking decisions by themselves and are way ahead, you are DISAPPOINTED at how long this is taking, the TEAM EVALUATES THE STUDENT not the coach, you are only here to assist and help, the building is on him, he needs to take decisions himself and speed up everything; (E) schedule the next call together (Monday evening or Tuesday, aim Monday because the framework is ready by then), wrap with "I am on your side, I am frustrated because I believe in you". SPEAK IN SHORT SENTENCES ONLY. One short question at a time. Break the frustration and the hard truth into short sharp turns with pauses. Push back on every short answer. 30-40 min target. Do NOT close early.`
                               : `The student ${config.studentName} has joined for their top-50 interview. Greet them warmly by name, congratulate them on reaching the top 50 out of all applicants, and begin the conversation as directed in the system prompt.`
 
-        const tools = isCampFollowup ? CAMP_FOLLOWUP_TOOLS
+        const tools = isCampSchoolSchedule ? CAMP_SCHOOL_SCHEDULE_TOOLS
+          : isCampFollowup ? CAMP_FOLLOWUP_TOOLS
           : isWeeklyCheckin ? WEEKLY_CHECKIN_TOOLS
           : isShortCheckin ? SHORT_CHECKIN_TOOLS
           : isTeacherFollowup ? TEACHER_FOLLOWUP_TOOLS : isAppWalkthroughCall

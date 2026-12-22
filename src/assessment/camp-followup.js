@@ -6,11 +6,19 @@ const topics = [
   ['test_access', 'what happened to Tensra School test access and what the student knows about the change'],
 ]
 
-export function createCampFollowup(saved) {
-  return createTopicFollowup(topics, 0, saved)
+const schoolScheduleTopics = [
+  ['test_access', 'whether testers can access Tensra School now and what remains to fix'],
+  ['decision', 'whether the student discussed the China robotics camp with their parents'],
+  ['classes', 'which days and times suit the student for personality development classes'],
+  ['exams', 'when the student’s final exams start and end or when the timetable is expected'],
+]
+
+export function createCampFollowup(saved, schoolSchedule = false) {
+  return createTopicFollowup(schoolSchedule ? schoolScheduleTopics : topics, 0, saved)
 }
 
 export const CAMP_FOLLOWUP_TOOLS = followupTools(topics)
+export const CAMP_SCHOOL_SCHEDULE_TOOLS = followupTools(schoolScheduleTopics)
 
 export function campFollowupPrompt(brief, state) {
   return `You are Coach Nova at Fizzmind. This is a short follow-up. Ask one question at a time and listen, then follow up based on what the student actually says. The family makes the decision together.
